@@ -1,0 +1,40 @@
+# docker-compose.prod.yml — production overrides
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Requires .env with ALL values set (no safe defaults in production):
+#   SA_PASSWORD, JWT__SECRET, ALLOWED_ORIGINS, GITHUB_REPOSITORY_OWNER, IMAGE_TAG, API_PORT
+
+services:
+  sqlserver:
+    # Do NOT expose SQL Server port externally in production
+    ports: []
+    environment:
+      SA_PASSWORD: "${SA_PASSWORD}"
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Express"
+    restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+
+  minishop-api:
+    # Use pre-built image from ghcr.io — never build in production
+    image: "ghcr.io/${GITHUB_REPOSITORY_OWNER}/minishop-api:${IMAGE_TAG:-latest}"
+    build: null
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=MiniShopDB;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;"
+      JWT__SECRET: "${JWT__SECRET}"
+      Security__AllowedOrigins: "${ALLOWED_ORIGINS}"
+    restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
