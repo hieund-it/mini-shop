@@ -252,25 +252,15 @@ try
 
         logger.LogInformation("⚙️  Initializing database");
 
-        // Check if database exists, if not create it
-        var databaseExists = await dbContext.Database.CanConnectAsync();
-        if (!databaseExists)
-        {
-            await dbContext.Database.EnsureCreatedAsync();
-        }
-
-        // Apply pending migrations if any (skip for InMemory provider used in tests)
+        // Apply pending migrations — MigrateAsync creates the database + __EFMigrationsHistory
+        // if they don't exist, then applies any pending migrations. Skip for InMemory (tests).
         var providerName = dbContext.Database.ProviderName ?? string.Empty;
         var isInMemory = providerName.IndexOf("InMemory", StringComparison.OrdinalIgnoreCase) >= 0;
         if (!isInMemory)
         {
             try
             {
-                var pendingMigrations = (await dbContext.Database.GetPendingMigrationsAsync()).ToList();
-                if (pendingMigrations.Count > 0)
-                {
-                    await dbContext.Database.MigrateAsync();
-                }
+                await dbContext.Database.MigrateAsync();
             }
             catch (Exception migrationEx)
             {
