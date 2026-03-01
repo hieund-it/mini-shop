@@ -1,23 +1,21 @@
 using FluentValidation;
 using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MiniShop.Application.Behaviors;
+using MiniShop.Core.Interfaces;
 using MiniShop.Infrastructure.Context;
 using MiniShop.Infrastructure.Hubs;
 using MiniShop.Infrastructure.Middleware;
 using MiniShop.Infrastructure.Seeders;
-using MiniShop.Core.Interfaces;
 using MiniShop.Infrastructure.Services;
 using MiniShop.Infrastructure.Setup;
-using MiniShop.Application.Features.Products.Handlers;
 using Serilog;
 using System.Text;
-using System.Net;
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 // Configure Serilog logger for MiniShop
 // In Docker, LOG_DIR env var is set to /app/logs (the mounted volume).
@@ -27,12 +25,12 @@ var logDir = Environment.GetEnvironmentVariable("LOG_DIR")
 var logPath = Path.Combine(logDir, "minishop.log");
 Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
 
+// Bootstrap logger: captures fatal startup errors before config is loaded.
+// Replaced by the full config-driven logger in UseSerilog below.
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
-    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss}] [{Level:u3}] {Message:lj}{NewLine}{Exception}")
-    .WriteTo.File(logPath, outputTemplate: "[{Timestamp:HH:mm:ss}] [{Level:u3}] {Message:lj}{NewLine}{Exception}",
-        rollingInterval: RollingInterval.Day, retainedFileCountLimit: 10)
-    .CreateLogger();
+    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss}] [{Level:u4}] {Message:lj}{NewLine}{Exception}")
+    .CreateBootstrapLogger();
 
 try
 {
@@ -42,10 +40,15 @@ try
 
     var builder = WebApplication.CreateBuilder(args);
 
-    // Add Serilog logging
-    builder.Logging.ClearProviders();
-    builder.Host.UseSerilog(Log.Logger);
-    builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", Microsoft.Extensions.Logging.LogLevel.Warning);
+    // Levels read from Serilog:MinimumLevel in appsettings[.Development].json
+    // Sinks added in code: console + file (file path from LOG_DIR env var for Docker support)
+    builder.Host.UseSerilog((ctx, cfg) =>
+        cfg.ReadFrom.Configuration(ctx.Configuration)
+           .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss}] [{Level:u4}] {Message:lj}{NewLine}{Exception}")
+           .WriteTo.File(logPath,
+               outputTemplate: "[{Timestamp:HH:mm:ss}] [{Level:u4}] {Message:lj}{NewLine}{Exception}",
+               rollingInterval: RollingInterval.Day,
+               retainedFileCountLimit: 10));
 
     // Validate environment and setup before starting the application
     builder.Configuration.ValidateEnvironment();
