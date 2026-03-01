@@ -1,0 +1,112 @@
+## OS Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.tmp
+
+## IDE - Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.rsuser
+
+## IDE - Visual Studio Code
+.vscode/
+*.code-workspace
+
+## IDE - JetBrains Rider
+.idea/
+.idea_modules/
+*.sln.iml
+*.DotSettings.user
+
+## IDE - General
+*.swp
+*.swo
+*~
+.userprefs
+
+## .NET Build Output
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+publish/
+BenchmarkDotNet.Artifacts/
+
+## .NET Generated Files
+*.csproj.user
+project.lock.json
+project.assets.json
+*.nuget.props
+*.nuget.targets
+
+## Mono
+mono_crash.*
+
+## NuGet
+packages/
+.nuget/
+.dotnet/
+
+## Test Results
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+
+## User Secrets & Certificates
+secrets.json
+*.pfx
+*.p12
+*.key
+*.pem
+
+## Environment Files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+## Docker
+docker-compose.override.yml
+
+## Logs
+[Ll]og/
+[Ll]ogs/
+*.log
+
+## AI Tooling - Claude & Claude Kit
+.claude/
+.opencode/
+memory/
+
+## Claude Kit - Plans & Reports (session-scoped, not for git)
+plans/
+
+## Repomix output
+repomix-output.xml
+release-manifest.json
+
+## Database (LocalDB)
+*.mdf
+*.ldf
+*.ndf
+MigrationBackup/
+
+## Application Insights
+AppInsightsResource.txt
+CLAUDE.md
+#docs/*
+AGENTS.md
+.repomixignore

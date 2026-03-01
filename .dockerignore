@@ -1,0 +1,11 @@
+**/.git
+**/.gitignore
+**/bin
+**/obj
+**/.vs
+**/.vscode
+.git
+.gitignore
+README.md
+INSTALL.md
+SETUP_SUMMARY.md
