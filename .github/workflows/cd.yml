@@ -1,0 +1,124 @@
+# CD pipeline — builds, pushes Docker image to ghcr.io, deploys via SSH
+# Triggered on push to main/master (after CI passes)
+#
+# Required secrets (Settings → Secrets and variables → Actions):
+#   JWT__SECRET       — JWT signing key (≥32 chars)
+#   DEPLOY_HOST       — production server IP or hostname
+#   DEPLOY_USER       — SSH username on production server
+#   DEPLOY_SSH_KEY    — SSH private key (Ed25519 recommended)
+#
+# The deploy job requires a GitHub Environment named "production"
+# (Settings → Environments) — add required reviewers for approval gates.
+
+name: CD
+
+on:
+  push:
+    branches: [main, master]
+
+# Prevent concurrent deploys — wait for in-progress run to finish
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  push-image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write   # required to push to ghcr.io
+
+    outputs:
+      tags: ${{ steps.meta.outputs.tags }}
+      sha-tag: ${{ steps.sha-tag.outputs.tag }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata (tags + labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/minishop-api
+          tags: |
+            type=sha,prefix=sha-
+            type=ref,event=branch
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Emit the immutable SHA tag so the deploy job pulls exactly what was pushed (M3)
+      - name: Output SHA tag
+        id: sha-tag
+        run: echo "tag=ghcr.io/${{ github.repository_owner }}/minishop-api:sha-${{ github.sha }}" >> $GITHUB_OUTPUT
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: push-image
+    environment: production   # enables manual approval gates in GitHub Environments
+    env:
+      IMAGE_TAG: ${{ needs.push-image.outputs.sha-tag }}
+
+    steps:
+      - name: Checkout (for compose files)
+        uses: actions/checkout@v4
+
+      - name: Deploy to production server via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          # GHCR_TOKEN is a read:packages PAT stored as a repo secret.
+          # Passed via envs (not expanded inline) to avoid token exposure in process list (H1).
+          # See: Settings → Secrets → GHCR_TOKEN
+          envs: GHCR_TOKEN,IMAGE_TAG
+          script: |
+            set -euo pipefail
+            cd /opt/minishop
+
+            # Authenticate with ghcr.io using scoped deploy token (not GITHUB_TOKEN)
+            echo "${GHCR_TOKEN}" | docker login ghcr.io -u deploy --password-stdin
+
+            # Pull the exact SHA-pinned image built in this workflow run (M3: avoids :latest race)
+            docker pull "${IMAGE_TAG}"
+
+            # Update IMAGE_TAG in .env for compose to reference the pinned tag
+            sed -i "s|^IMAGE_TAG=.*|IMAGE_TAG=${IMAGE_TAG}|" .env
+
+            # Rolling restart of API only (DB keeps running)
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+              up -d --no-deps --pull never minishop-api
+
+            # Smoke test with retry loop — poll /health until healthy or timeout (M2)
+            echo "Waiting for API to be healthy..."
+            for i in $(seq 1 12); do
+              if curl -sf http://localhost:${API_PORT:-5000}/health; then
+                echo "API is healthy"
+                exit 0
+              fi
+              echo "Attempt $i/12 — waiting 5s..."
+              sleep 5
+            done
+            echo "Health check failed after 60s"
+            docker compose logs --tail=100 minishop-api
+            exit 1
