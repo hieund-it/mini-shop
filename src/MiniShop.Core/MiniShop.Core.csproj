@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MiniShop.Core</RootNamespace>
+    <AssemblyName>MiniShop.Core</AssemblyName>
+    <Description>MiniShop Core (domain) library</Description>
+  </PropertyGroup>
+</Project>
